@@ -1,0 +1,86 @@
+name: Dockerized Test Execution
+
+on:
+  #push:
+    #branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # Run tests daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:  # Allows manual triggering
+
+jobs:
+  test:
+    name: Run Selenium Tests in Docker
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        run: |
+          docker build -t insider-automation-tests:latest .
+
+      - name: Create test-reports directory
+        run: |
+          mkdir -p test-reports
+
+      - name: Run tests in Docker container
+        id: test-run
+        continue-on-error: true
+        run: |
+          docker run --rm \
+            --name insider-tests \
+            --shm-size=2g \
+            -v $(pwd)/test-reports:/app/test-reports \
+            -e DOCKER=true \
+            -e headless=true \
+            insider-automation-tests:latest
+          EXIT_CODE=$?
+          echo "exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
+          exit $EXIT_CODE
+
+      - name: Check test results
+        if: always()
+        run: |
+          echo "Test execution exit code: ${{ steps.test-run.outputs.exit_code }}"
+          if [ -d "test-reports" ] && [ "$(ls -A test-reports/*.html 2>/dev/null)" ]; then
+            echo " Test reports generated successfully"
+            ls -lah test-reports/
+          else
+            echo " No test reports found"
+          fi
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: test-reports/*.html
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Upload test results summary
+        if: always()
+        run: |
+          if [ -d "test-reports" ] && [ "$(ls -A test-reports/*.html 2>/dev/null)" ]; then
+            echo "## 📊 Test Execution Report" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Test reports have been generated and uploaded as artifacts." >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "### 📁 Report Files:" >> $GITHUB_STEP_SUMMARY
+            ls -1 test-reports/*.html | while read file; do
+              echo "- \`$(basename $file)\`" >> $GITHUB_STEP_SUMMARY
+            done
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Download the reports from the Artifacts section to view detailed results." >> $GITHUB_STEP_SUMMARY
+          else
+            echo "## ⚠️ No Test Reports Generated" >> $GITHUB_STEP_SUMMARY
+            echo "Test execution may have failed or reports were not generated." >> $GITHUB_STEP_SUMMARY
+          fi
+

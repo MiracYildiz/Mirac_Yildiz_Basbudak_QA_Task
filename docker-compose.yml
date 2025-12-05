@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  selenium-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: insider-automation-tests
+    volumes:
+      # Mount test reports directory to host
+      - ./test-reports:/app/test-reports
+      # Mount target directory to preserve compiled classes
+      - ./target:/app/target
+    environment:
+      - DISPLAY=:99
+      - DOCKER=true
+      - headless=true
+    # Keep container running to view reports
+    command: mvn clean test
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge
+

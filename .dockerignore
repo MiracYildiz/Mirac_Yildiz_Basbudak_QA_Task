@@ -1,0 +1,9 @@
+target/
+test-reports/
+.git/
+.gitignore
+.idea/
+*.iml
+.DS_Store
+*.log
+
